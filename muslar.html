@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Enfermedades de los Músculos - 3D Interactivo</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      overflow: hidden;
+      height: 100vh;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0; left: 0;
+    }
+    #info-panel {
+      position: absolute;
+      top: 20px; left: 20px;
+      width: 340px;
+      max-height: calc(100vh - 40px);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 18px;
+      overflow-y: auto;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      z-index: 10;
+    }
+    #info-panel h1 {
+      font-size: 1.3rem;
+      margin-bottom: 6px;
+      color: #34d399;
+    }
+    #info-panel h2 {
+      font-size: 1.05rem;
+      margin: 14px 0 6px;
+      color: #f472b6;
+    }
+    #info-panel p {
+      font-size: 0.88rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    .disease-btn {
+      display: block;
+      width: 100%;
+      padding: 9px 12px;
+      margin: 5px 0;
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 9px;
+      color: #e2e8f0;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s;
+      font-size: 0.9rem;
+    }
+    .disease-btn:hover, .disease-btn.active {
+      background: #10b981;
+      border-color: #34d399;
+      color: #0f172a;
+    }
+    #prevention {
+      background: #064e3b;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 12px;
+      border: 1px solid #059669;
+    }
+    #prevention h2 { color: #34d399; margin-top: 0; }
+    .controls {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15,23,42,0.9);
+      padding: 9px 18px;
+      border-radius: 30px;
+      font-size: 0.82rem;
+      color: #94a3b8;
+      z-index: 10;
+      border: 1px solid #334155;
+    }
+    #loading {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      color: #34d399;
+      font-size: 1.15rem;
+      z-index: 20;
+      background: rgba(15,23,42,0.85);
+      padding: 12px 24px;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">Cargando modelo muscular...</div>
+  <div id="canvas-container"></div>
+
+  <div id="info-panel">
+    <h1>💪 Enfermedades Musculares</h1>
+    <p>Haz clic en un músculo o elige una enfermedad. Arrastra para rotar • Rueda para zoom.</p>
+
+    <h2>Selecciona enfermedad</h2>
+    <button class="disease-btn" data-disease="distrofia">Distrofia muscular</button>
+    <button class="disease-btn" data-disease="sarcopenia">Sarcopenia</button>
+    <button class="disease-btn" data-disease="miositis">Miositis / Polimiositis</button>
+    <button class="disease-btn" data-disease="desgarro">Desgarros y distensiones</button>
+    <button class="disease-btn" data-disease="miastenia">Miastenia gravis</button>
+    <button class="disease-btn" data-disease="calambres">Calambres y contracturas</button>
+
+    <div id="disease-info">
+      <h2 id="disease-title">Selecciona una enfermedad</h2>
+      <p id="disease-desc">La información aparecerá aquí.</p>
+    </div>
+
+    <div id="prevention">
+      <h2>✅ Cómo prevenirlo</h2>
+      <p id="prevention-text">Entrena fuerza 2-3 veces por semana, consume suficiente proteína, mantente hidratado, calienta bien y prioriza el descanso.</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    🖱️ Arrastra = rotar &nbsp;|&nbsp; 🔍 Rueda = zoom &nbsp;|&nbsp; Clic en músculo = info
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const diseases = {
+      distrofia: {
+        title: "Distrofia muscular",
+        desc: "Grupo de enfermedades genéticas que provocan debilidad progresiva y degeneración de los músculos. La más conocida es la de Duchenne.",
+        prevention: "Es genética, no se puede prevenir del todo. El diagnóstico precoz, fisioterapia y ejercicios suaves ayudan a retrasar la progresión."
+      },
+      sarcopenia: {
+        title: "Sarcopenia",
+        desc: "Pérdida progresiva de masa y fuerza muscular asociada al envejecimiento. Aumenta el riesgo de caídas y dependencia.",
+        prevention: "Entrenamiento de fuerza 2-3 veces/semana + proteína adecuada (1.6-2.2 g/kg). Evita el sedentarismo y mantén vitamina D óptima."
+      },
+      miositis: {
+        title: "Miositis / Polimiositis",
+        desc: "Inflamación de los músculos que causa debilidad y dolor. Puede ser de origen autoinmune.",
+        prevention: "No siempre prevenible. Controla infecciones y enfermedades autoinmunes. Consulta temprano si aparece debilidad inexplicable."
+      },
+      desgarro: {
+        title: "Desgarros y distensiones",
+        desc: "Lesión de las fibras musculares por sobrecarga o movimiento brusco. Muy frecuentes en deportistas.",
+        prevention: "Calentamiento completo, progresión gradual, buena técnica, hidratación y no entrenar con fatiga extrema."
+      },
+      miastenia: {
+        title: "Miastenia gravis",
+        desc: "Enfermedad autoinmune que afecta la comunicación nervio-músculo, provocando fatiga muscular rápida.",
+        prevention: "No se puede prevenir. El diagnóstico y tratamiento precoz permiten controlar muy bien los síntomas."
+      },
+      calambres: {
+        title: "Calambres y contracturas",
+        desc: "Contracciones involuntarias y dolorosas de un músculo. Muy comunes en pantorrillas y pies.",
+        prevention: "Buena hidratación, electrolitos (magnesio, potasio), estiramientos regulares y no sobrecargar."
+      }
+    };
+
+    // === Escena ===
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.5, 7);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    // Luces
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    dirLight.position.set(5, 10, 7);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const fill = new THREE.PointLight(0x34d399, 0.45, 20);
+    fill.position.set(-4, 4, 3);
+    scene.add(fill);
+
+    // Controles
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 3.5;
+    controls.maxDistance = 13;
+    controls.target.set(0, 1.2, 0);
+
+    // Materiales
+    const muscleMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      roughness: 0.5,
+      metalness: 0.05
+    });
+    const highlightMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.45,
+      roughness: 0.35
+    });
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0xf5d0a9,
+      roughness: 0.85
+    });
+
+    const muscles = [];
+
+    function addMuscle(geometry, x, y, z, rx, ry, rz, sx, sy, sz, name) {
+      const mesh = new THREE.Mesh(geometry, muscleMat.clone());
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      mesh.scale.set(sx, sy, sz);
+      mesh.castShadow = true;
+      mesh.userData = { isMuscle: true, name };
+      scene.add(mesh);
+      muscles.push(mesh);
+      return mesh;
+    }
+
+    // ===== Cuerpo base =====
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.42, 1.45, 18), bodyMat);
+    torso.position.set(0, 1.5, 0);
+    torso.castShadow = true;
+    scene.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.30, 16, 16), bodyMat);
+    head.position.set(0, 2.55, 0);
+    scene.add(head);
+
+    // ===== Músculos =====
+    // Deltoides
+    addMuscle(new THREE.SphereGeometry(0.20, 14, 14), -0.58, 2.15, 0, 0, 0, 0, 1.15, 0.95, 1.05, "Deltoides izquierdo");
+    addMuscle(new THREE.SphereGeometry(0.20, 14, 14),  0.58, 2.15, 0, 0, 0, 0, 1.15, 0.95, 1.05, "Deltoides derecho");
+
+    // Pectorales
+    addMuscle(new THREE.SphereGeometry(0.25, 14, 14), -0.26, 1.95, 0.30, 0.25, 0, 0, 1.35, 0.9, 0.75, "Pectoral izquierdo");
+    addMuscle(new THREE.SphereGeometry(0.25, 14, 14),  0.26, 1.95, 0.30, 0.25, 0, 0, 1.35, 0.9, 0.75, "Pectoral derecho");
+
+    // Bíceps
+    addMuscle(new THREE.CylinderGeometry(0.11, 0.10, 0.52, 12), -0.72, 1.70, 0.06, 0, 0, 0.4, 1, 1, 1, "Bíceps izquierdo");
+    addMuscle(new THREE.CylinderGeometry(0.11, 0.10, 0.52, 12),  0.72, 1.70, 0.06, 0, 0,-0.4, 1, 1, 1, "Bíceps derecho");
+
+    // Tríceps
+    addMuscle(new THREE.CylinderGeometry(0.10, 0.09, 0.52, 12), -0.72, 1.70,-0.10, 0, 0, 0.4, 1, 1, 1, "Tríceps izquierdo");
+    addMuscle(new THREE.CylinderGeometry(0.10, 0.09, 0.52, 12),  0.72, 1.70,-0.10, 0, 0,-0.4, 1, 1, 1, "Tríceps derecho");
+
+    // Abdominales
+    addMuscle(new THREE.BoxGeometry(0.40, 0.65, 0.16), 0, 1.30, 0.36, 0, 0, 0, 1, 1, 1, "Abdominales");
+
+    // Oblicuos
+    addMuscle(new THREE.BoxGeometry(0.16, 0.50, 0.18), -0.35, 1.30, 0.22, 0, 0.25, 0.12, 1, 1, 1, "Oblicuo izquierdo");
+    addMuscle(new THREE.BoxGeometry(0.16, 0.50, 0.18),  0.35, 1.30, 0.22, 0,-0.25,-0.12, 1, 1, 1, "Oblicuo derecho");
+
+    // Dorsales
+    addMuscle(new THREE.SphereGeometry(0.22, 12, 12), -0.32, 1.85,-0.32, 0, 0, 0, 1.25, 1.15, 0.75, "Dorsal izquierdo");
+    addMuscle(new THREE.SphereGeometry(0.22, 12, 12),  0.32, 1.85,-0.32, 0, 0, 0, 1.25, 1.15, 0.75, "Dorsal derecho");
+
+    // Glúteos
+    addMuscle(new THREE.SphereGeometry(0.20, 14, 14), -0.24, 0.82,-0.26, 0, 0, 0, 1.2, 1.05, 0.95, "Glúteo izquierdo");
+    addMuscle(new THREE.SphereGeometry(0.20, 14, 14),  0.24, 0.82,-0.26, 0, 0, 0, 1.2, 1.05, 0.95, "Glúteo derecho");
+
+    // Cuádriceps
+    addMuscle(new THREE.CylinderGeometry(0.15, 0.13, 0.80, 12), -0.26, 0.40, 0.08, 0.1, 0, 0, 1, 1, 1, "Cuádriceps izquierdo");
+    addMuscle(new THREE.CylinderGeometry(0.15, 0.13, 0.80, 12),  0.26, 0.40, 0.08, 0.1, 0, 0, 1, 1, 1, "Cuádriceps derecho");
+
+    // Isquiotibiales
+    addMuscle(new THREE.CylinderGeometry(0.13, 0.12, 0.75, 12), -0.26, 0.40,-0.10, 0.1, 0, 0, 1, 1, 1, "Isquiotibiales izquierdos");
+    addMuscle(new THREE.CylinderGeometry(0.13, 0.12, 0.75, 12),  0.26, 0.40,-0.10, 0.1, 0, 0, 1, 1, 1, "Isquiotibiales derechos");
+
+    // Gemelos
+    addMuscle(new THREE.SphereGeometry(0.14, 12, 12), -0.26,-0.30,-0.04, 0, 0, 0, 1.05, 1.45, 1.15, "Gemelos izquierdos");
+    addMuscle(new THREE.SphereGeometry(0.14, 12, 12),  0.26,-0.30,-0.04, 0, 0, 0, 1.05, 1.45, 1.15, "Gemelos derechos");
+
+    // Suelo
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(5, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.75;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // === Interacción ===
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    function resetMaterials() {
+      muscles.forEach(m => m.material = muscleMat.clone());
+    }
+
+    function onClick(event) {
+      mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(muscles);
+
+      resetMaterials();
+
+      if (hits.length > 0) {
+        const m = hits[0].object;
+        m.material = highlightMat.clone();
+
+        document.getElementById('disease-title').textContent = m.userData.name;
+        document.getElementById('disease-desc').textContent =
+          `Has seleccionado: ${m.userData.name}. Los músculos pueden verse afectados por inflamación, degeneración, desgarros o enfermedades autoinmunes.`;
+        document.getElementById('prevention-text').textContent =
+          "Entrena fuerza regularmente, consume suficiente proteína, hidrátate bien, calienta antes de ejercitarte y prioriza la recuperación.";
+      }
+    }
+
+    window.addEventListener('click', onClick);
+
+    // Botones
+    document.querySelectorAll('.disease-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.disease-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        const d = diseases[btn.dataset.disease];
+        document.getElementById('disease-title').textContent = d.title;
+        document.getElementById('disease-desc').textContent = d.desc;
+        document.getElementById('prevention-text').textContent = d.prevention;
+
+        muscles.forEach(m => {
+          m.material = highlightMat.clone();
+          setTimeout(() => m.material = muscleMat.clone(), 650);
+        });
+      });
+    });
+
+    // Animación
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Ocultar loading
+    document.getElementById('loading').style.display = 'none';
+  </script>
+</body>
+</html>
